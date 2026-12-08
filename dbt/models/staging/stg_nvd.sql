@@ -1,9 +1,9 @@
 -- Silver: latest NVD record per CVE across every incremental Bronze file (deduped on lastModified)
 with raw as (
     select fetched_at, unnest(vulnerabilities) as v
-    from read_json('{{ var("bronze") }}/nvd/*.json.gz',
-                   columns = {fetched_at: 'VARCHAR', vulnerabilities: 'JSON[]'})
-),
+        from read_json('{{ var("bronze") }}/nvd/*.json.gz',
+                   columns = {fetched_at: 'VARCHAR', vulnerabilities: 'JSON[]'},
+                   maximum_object_size = 536870912)
 parsed as (
     select
         upper(v ->> '$.cve.id')                                        as cve_id,
