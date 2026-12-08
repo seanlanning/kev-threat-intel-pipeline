@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: stg_kev
+    description: Latest CISA KEV catalog, one row per CVE.
+    columns:
+      - name: cve_id
+        tests: [unique, not_null]
+      - name: vendor
+        tests: [not_null]
+      - name: date_added
+        tests: [not_null]
+      - name: due_date
+        tests: [not_null]
+
+  - name: stg_nvd
+    description: Latest NVD record per KEV CVE, deduplicated across incremental pulls.
+    columns:
+      - name: cve_id
+        tests: [unique, not_null]
+
+  - name: stg_epss
+    description: Daily EPSS exploit-probability scores for KEV CVEs.
+    columns:
+      - name: cve_id
+        tests: [not_null]
+      - name: epss
+        tests: [not_null]
+
+  - name: fct_kev
+    description: KEV entries enriched with CVSS severity and EPSS.
+    columns:
+      - name: cve_id
+        tests: [unique, not_null]
+      - name: severity
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['Critical', 'High', 'Medium', 'Low', 'Not scored']
+
+  - name: mart_weekly_additions
+    columns:
+      - name: week_start
+        tests: [unique, not_null]
+
+  - name: mart_vendor_risk
+    columns:
+      - name: vendor
+        tests: [unique, not_null]

@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KEV Threat Watch</title>
+<meta name="claude:search" content="A self-updating threat intelligence dashboard tracking vulnerabilities that attackers are actively exploiting, from the CISA Known Exploited Vulnerabilities catalog enriched with NVD severity and FIRST EPSS exploit probability. Shows weekly additions, the newest entries, top vendors, weakness types, likely-next exploits and live pipeline health. Resembles a SOC threat feed or vulnerability management wallboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* VOICE work: a SOC threat-intel wallboard, dense and exact
+   IDEA the vulnerability feed on a security team's second monitor, refreshing on its own
+   PICTURE weekly bars of newly exploited CVEs beside a live feed of the latest additions
+   COLOUR plum-black ground, white ink, rose for exploited/ransomware, dusk for quiet marks, mint for healthy runs
+   TYPE Inter Tight 300 large + Inter, JetBrains Mono for CVE IDs
+   LAYOUT live badge + finding + figures; chart beside feed; three panels; EPSS + pipeline health; phone stacks */
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#24162b;--line:#3a2843;--ink:#fff;--dim:#c3b4cc;--rose:#ff8fa3;--dusk:#8f7aa8;--mint:#7fe0b4;--amber:#ffc46b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+h2{font-size:22px;font-weight:500;margin-bottom:14px}
+a{color:var(--ink)}
+.band{padding-block:clamp(22px,3vw,44px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1280px;margin:0 auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.note{color:var(--dim);font-size:13px}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+.empty{color:var(--dim);font-size:14px;padding:18px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.live{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--dim);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 14px;margin-bottom:16px}
+.live i{width:9px;height:9px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 0 #7fe0b4aa;animation:beat 2s infinite}
+.live.stale i{background:var(--amber);animation:none}
+@keyframes beat{0%{box-shadow:0 0 0 0 #7fe0b4aa}70%{box-shadow:0 0 0 9px #7fe0b400}100%{box-shadow:0 0 0 0 #7fe0b400}}
+.live b{color:var(--ink);font-weight:500}
+.top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:end}
+.top h1{font-size:clamp(32px,4.4vw,50px);font-weight:300;text-wrap:balance}
+.top h1 b{font-weight:600;color:var(--rose)}
+.sub{color:var(--dim);margin:12px 0 0;max-width:62ch}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.kpi{background:var(--bg);padding:14px 16px}
+.kpi .v{font:300 clamp(26px,3vw,36px)/1.1 "Inter Tight",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi .l{font-size:13px;color:var(--dim)}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band wrap" style="padding-bottom:18px">
+  <div class="live" id="live"><i></i><span id="liveText">Loading the latest pipeline run…</span></div>
+  <div class="top">
+    <div>
+      <h1 id="finding">Tracking vulnerabilities attackers are exploiting right now</h1>
+      <p class="sub" id="subline">Pulled every 6 hours from CISA's Known Exploited Vulnerabilities catalog, scored with NVD severity and FIRST EPSS exploit probability.</p>
+    </div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px}
+.fig{position:relative;height:360px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:13px Inter,sans-serif;fill:var(--dim)}
+.fig .ann{fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--dim);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.feed{max-height:430px;overflow:auto;margin:0 -6px;padding:0 6px}
+.ev{padding:10px 0;border-bottom:1px solid var(--line)}
+.ev .r1{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.ev .nm{font-size:14px;margin-top:2px}
+.ev .r3{font-size:13px;color:var(--dim);margin-top:2px}
+.tag{font-size:12px;border-radius:999px;padding:1px 8px;border:1px solid var(--line);white-space:nowrap}
+.tag.new{background:var(--rose);color:#1a0f1f;border-color:var(--rose);font-weight:600}
+.tag.rw{color:var(--rose);border-color:#ff8fa366}
+.tag.crit{color:var(--amber);border-color:#ffc46b66}
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}.feed{max-height:380px}}
+</style>
+<section class="band wrap" style="padding-top:0">
+  <div class="main">
+    <div class="panel">
+      <h2 id="chartTitle">New exploited vulnerabilities per week</h2>
+      <div class="fig"><svg id="chart" role="img" aria-label="Weekly count of vulnerabilities added to the CISA KEV catalog over the last year"></svg></div>
+      <div class="legend"><span><i style="background:var(--rose)"></i>Linked to ransomware</span><span><i style="background:var(--dusk)"></i>Other exploited CVEs</span><span>Last 52 weeks, by date CISA added them</span></div>
+    </div>
+    <div class="panel">
+      <h2>Just added to KEV</h2>
+      <div class="feed" id="feed"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.rows{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:7px 10px;align-items:center;font-size:14px}
+.rows .tr{height:14px;background:#ffffff10;border-radius:3px}
+.rows .tr span{display:block;height:100%;background:var(--dusk);border-radius:3px}
+.rows .tr.top span{background:var(--rose)}
+.rows .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--dim)}
+.rows .lbl{max-width:13em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sev{display:flex;height:22px;border-radius:6px;overflow:hidden;margin-bottom:14px}
+.sev span{display:block;height:100%}
+@media(max-width:900px){.three{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band wrap" style="padding-top:0">
+  <div class="three">
+    <div class="panel"><h2>Most exploited vendors</h2><div class="rows" id="vendors"></div><p class="note" style="margin:10px 0 0">KEV additions in the last 365 days.</p></div>
+    <div class="panel"><h2>How severe they are</h2><div class="sev" id="sevbar"></div><div class="rows" id="sev"></div><p class="note" style="margin:10px 0 0">NVD CVSS base score, last 365 days of additions.</p></div>
+    <div class="panel"><h2>Weakness types</h2><div class="rows" id="cwes"></div><p class="note" style="margin:10px 0 0">Top CWE categories, last 365 days.</p></div>
+  </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--dim);font-size:13px;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.meter{display:inline-block;width:60px;height:8px;background:#ffffff14;border-radius:4px;margin-right:8px;vertical-align:1px}
+.meter span{display:block;height:100%;background:var(--rose);border-radius:4px}
+.dots{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 14px}
+.dots i{width:14px;height:14px;border-radius:4px;background:var(--mint)}
+.dots i.part{background:var(--amber)}
+.health{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hc{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.hc .v{font:300 26px/1.1 "Inter Tight",sans-serif}
+.hc .l{font-size:13px;color:var(--dim)}
+@media(max-width:980px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--dim);text-align:left}}
+</style>
+<section class="band wrap" style="padding-top:0">
+  <div class="two">
+    <div class="panel">
+      <h2>Most likely to be exploited next</h2>
+      <p class="note" style="margin:-6px 0 10px">EPSS estimates the chance a CVE is exploited in the wild in the next 30 days. Highest scores among this year's KEV additions.</p>
+      <div style="overflow-x:auto"><table class="stack"><thead><tr><th>CVE</th><th>Vendor / product</th><th class="num">EPSS</th><th class="num">Added</th></tr></thead><tbody id="epss"></tbody></table></div>
+      <div id="moversBox"></div>
+    </div>
+    <div class="panel">
+      <h2>Pipeline health</h2>
+      <div class="note" id="runsNote">Recent runs</div>
+      <div class="dots" id="dots"></div>
+      <div class="health" id="health"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.route{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.st{padding:0 14px 0 0;position:relative}
+.st .dot{width:18px;height:18px;border-radius:50%;border:3px solid var(--rose);background:var(--bg);position:relative;z-index:1}
+.st::before{content:"";position:absolute;top:7px;left:0;right:0;height:4px;background:var(--dusk)}
+.st:last-child::before{right:auto;width:18px}
+.st h3{font-size:16px;font-weight:600;margin:12px 0 2px}
+.st .tool{color:var(--rose);font-size:13px}
+.st p{margin:6px 0 0;font-size:14px;color:var(--dim)}
+@media(max-width:900px){.route{grid-template-columns:minmax(0,1fr)}.st{padding:0 0 18px 32px}.st .dot{position:absolute;left:0;top:2px}.st::before{left:7px;top:0;bottom:0;width:4px;height:auto;right:auto}.st:last-child::before{display:none}.st h3{margin-top:0}}
+footer{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:center;border-top:1px solid var(--line)}
+</style>
+<section class="band wrap" style="padding-top:0">
+  <div class="panel">
+    <h2>How it runs</h2>
+    <div class="route">
+      <div class="st"><div class="dot"></div><h3>Schedule</h3><div class="tool">GitHub Actions cron, every 6h</div><p>Kicks off the pipeline four times a day with no server to manage.</p></div>
+      <div class="st"><div class="dot"></div><h3>Bronze</h3><div class="tool">Python → raw JSON</div><p>Lands CISA KEV, NVD and EPSS as-is. NVD loads incrementally from a watermark.</p></div>
+      <div class="st"><div class="dot"></div><h3>Silver</h3><div class="tool">dbt + DuckDB</div><p>Parses JSON, types dates, dedupes NVD records to the latest version per CVE.</p></div>
+      <div class="st"><div class="dot"></div><h3>Gold</h3><div class="tool">dbt models + tests</div><p>Enriched fact table and marts, checked by uniqueness, range and freshness tests.</p></div>
+      <div class="st"><div class="dot"></div><h3>Publish</h3><div class="tool">GitHub Pages</div><p>Gold exported to JSON and this page redeployed on every run.</p></div>
+    </div>
+  </div>
+</section>
+<footer class="band wrap" style="padding-block:24px">
+  <span>Built by Sean Lanning. Data: <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV</a>, <a href="https://nvd.nist.gov/">NVD</a>, <a href="https://www.first.org/epss/">FIRST EPSS</a>. This product uses the NVD API but is not endorsed or certified by the NVD.</span>
+  <span><a href="https://github.com/seanlanning/kev-threat-intel-pipeline">Code on GitHub</a> · <a href="https://www.linkedin.com/in/seanlanning">LinkedIn</a></span>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n??0).toLocaleString('en-US');
+const pct=(a,b)=>b?Math.round(a/b*100):0;
+const day=s=>{const[y,m,d]=String(s).slice(0,10).split('-').map(Number);return new Date(y,m-1,d)};
+const today=()=>{const t=new Date();return new Date(t.getFullYear(),t.getMonth(),t.getDate())};
+const daysAgo=s=>Math.round((today()-day(s))/864e5);
+const short=s=>day(s).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const ago=ms=>{const m=Math.round(ms/6e4);if(m<1)return'just now';if(m<60)return m+' min ago';const h=Math.floor(m/60);if(h<48)return h+'h '+(m%60)+'m ago';return Math.floor(h/24)+' days ago'};
+const CWE={'CWE-20':'Improper input validation','CWE-22':'Path traversal','CWE-77':'Command injection','CWE-78':'OS command injection','CWE-79':'Cross-site scripting','CWE-89':'SQL injection','CWE-94':'Code injection','CWE-119':'Memory buffer errors','CWE-122':'Heap overflow','CWE-125':'Out-of-bounds read','CWE-269':'Privilege management','CWE-284':'Improper access control','CWE-287':'Improper authentication','CWE-288':'Auth bypass via alternate path','CWE-306':'Missing authentication','CWE-416':'Use after free','CWE-434':'Unrestricted file upload','CWE-502':'Unsafe deserialization','CWE-787':'Out-of-bounds write','CWE-798':'Hard-coded credentials','CWE-843':'Type confusion','CWE-862':'Missing authorization','CWE-863':'Incorrect authorization','CWE-918':'Server-side request forgery','CWE-1321':'Prototype pollution'};
+const SEVC={Critical:'#ff8fa3',High:'#ffc46b',Medium:'#8f7aa8','Low':'#5d4a6b','Not scored':'#3a2843'};
+
+function nextRun(){ // cron "23 */6 * * *" in UTC
+  const n=new Date();const t=new Date(Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate(),0,23));
+  while(t<=n)t.setUTCHours(t.getUTCHours()+6);return t;
+}
+function tickLive(gen){
+  const age=Date.now()-gen.getTime(),nx=nextRun(),m=Math.max(0,Math.round((nx-Date.now())/6e4));
+  const stale=age>13*36e5;
+  $('live').classList.toggle('stale',stale);
+  $('liveText').innerHTML=`${stale?'<b>Delayed</b>':'<b>Live</b>'} · updated ${esc(ago(age))} · next refresh in about ${Math.floor(m/60)}h ${m%60}m`;
+}
+
+function render(D){
+  const K=D.kpis,gen=new Date(D.generated_at);
+  tickLive(gen);setInterval(()=>tickLive(gen),30000);
+  const v0=D.vendors_365d[0];
+  $('finding').innerHTML=`CISA flagged <b>${fmt(K.last_30d)}</b> actively exploited vulnerabilit${K.last_30d===1?'y':'ies'} in the last 30 days`;
+  const diff=K.last_30d-K.prior_30d;
+  $('subline').textContent=`${diff===0?'Level with':(diff>0?fmt(diff)+' more than':fmt(-diff)+' fewer than')} the 30 days before.${v0?` ${v0.vendor} leads this year with ${fmt(v0.n)} additions.`:''} Pulled every 6 hours from CISA's Known Exploited Vulnerabilities catalog, scored with NVD severity and FIRST EPSS.`;
+  const kp=[[fmt(K.total),'CVEs in the KEV catalog'],[fmt(K.last_7d),'Added in the last 7 days'],[pct(K.ransomware,K.total)+'%','Linked to ransomware'],[fmt(K.median_days_to_due)+' days','Median deadline to patch']];
+  $('kpis').innerHTML=kp.map(k=>`<div class="kpi"><div class="v">${esc(k[0])}</div><div class="l">${esc(k[1])}</div></div>`).join('');
+
+  // weekly chart
+  const W=D.weekly.slice(-52),s=$('chart');
+  const draw=()=>{
+    const w=s.clientWidth,h=s.clientHeight;if(!w||!h)return;
+    const m={l:34,r:8,t:28,b:26},iw=w-m.l-m.r,ih=h-m.t-m.b;
+    const max=Math.max(...W.map(x=>x.added),1),top=Math.ceil(max/5)*5||5;
+    const bw=iw/W.length,y=v=>m.t+ih-v/top*ih;
+    let g='';
+    for(let t=0;t<=top;t+=top/ (top>10?5:top)){g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${y(t)}" y2="${y(t)}" stroke="#3a2843"/><text x="${m.l-6}" y="${y(t)+4}" text-anchor="end">${Math.round(t)}</text>`}
+    W.forEach((d,i)=>{
+      const x=m.l+i*bw+bw*.12,bwi=Math.max(1,bw*.76);
+      g+=`<rect x="${x}" y="${y(d.added)}" width="${bwi}" height="${ih+m.t-y(d.added)}" fill="#8f7aa8" rx="1.5"><title>Week of ${esc(short(d.week_start))}: ${d.added} added, ${d.ransomware_added} ransomware</title></rect>`;
+      if(d.ransomware_added)g+=`<rect x="${x}" y="${y(d.ransomware_added)}" width="${bwi}" height="${ih+m.t-y(d.ransomware_added)}" fill="#ff8fa3" rx="1.5"/>`;
+    });
+    const step=w<520?13:4;let last='';
+    W.forEach((d,i)=>{const mo=day(d.week_start).toLocaleDateString('en-US',{month:'short'});if(mo!==last&&i%step<=1&&i<W.length-2){g+=`<text x="${m.l+i*bw}" y="${h-6}">${mo}</text>`;last=mo}});
+    const pk=W.reduce((a,b)=>b.added>a.added?b:a,W[0]),pi=W.indexOf(pk),px=m.l+pi*bw+bw/2;
+    if(pk.added>0){const anchor=pi>W.length*.7?'end':'start';g+=`<text class="ann" x="${px+(anchor==='end'?-6:6)}" y="${y(pk.added)-8}" text-anchor="${anchor}">Peak: ${pk.added} in week of ${esc(short(pk.week_start))}</text>`}
+    s.innerHTML=g;
+  };
+  const ro=new ResizeObserver(draw);ro.observe(s);
+  const yr=W.reduce((a,b)=>a+b.added,0);
+  $('chartTitle').textContent=`${fmt(yr)} exploited vulnerabilities added in the last 52 weeks`;
+
+  // feed
+  $('feed').innerHTML=D.latest.length?D.latest.map(e=>{const a=daysAgo(e.date_added);return `<div class="ev"><div class="r1">${a<=7?'<span class="tag new">New</span>':''}<span class="mono">${esc(e.cve_id)}</span>${e.ransomware_known?'<span class="tag rw">Ransomware</span>':''}${e.severity==='Critical'?`<span class="tag crit">CVSS ${esc(e.cvss_score)}</span>`:(e.cvss_score?`<span class="tag">CVSS ${esc(e.cvss_score)}</span>`:'')}</div><div class="nm">${esc(e.vulnerability_name)}</div><div class="r3">Added ${esc(short(e.date_added))}${a===0?' (today)':a===1?' (yesterday)':` (${a} days ago)`} · patch by ${esc(short(e.due_date))}${e.epss!=null?` · EPSS ${(e.epss*100).toFixed(1)}%`:''}</div></div>`}).join(''):'<div class="empty">No entries yet. The first run will fill this in.</div>';
+
+  // vendors
+  const vm=D.vendors_365d[0]?.n||1;
+  $('vendors').innerHTML=D.vendors_365d.map((r,i)=>`<span class="lbl" title="${esc(r.vendor)}">${esc(r.vendor)}</span><div class="tr${i?'':' top'}"><span style="width:${r.n/vm*100}%"></span></div><span class="n">${fmt(r.n)}</span>`).join('')||'<span class="empty">No data yet</span>';
+  // severity
+  const order=['Critical','High','Medium','Low','Not scored'],sv=order.map(k=>[k,(D.severity.find(x=>x.severity===k)||{n:0}).n]).filter(x=>x[1]>0),st=sv.reduce((a,b)=>a+b[1],0);
+  $('sevbar').innerHTML=sv.map(([k,n])=>`<span style="width:${n/st*100}%;background:${SEVC[k]}" title="${k}: ${n}"></span>`).join('');
+  $('sev').innerHTML=sv.map(([k,n])=>`<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${SEVC[k]};margin-right:6px"></i>${k}</span><span></span><span class="n">${fmt(n)} · ${pct(n,st)}%</span>`).join('');
+  // cwes
+  const cm=D.cwes[0]?.n||1;
+  $('cwes').innerHTML=D.cwes.map((r,i)=>`<span class="lbl" title="${esc(r.cwe)}">${esc(CWE[r.cwe]||r.cwe)}</span><div class="tr${i?'':' top'}"><span style="width:${r.n/cm*100}%"></span></div><span class="n">${fmt(r.n)}</span>`).join('')||'<span class="empty">No data yet</span>';
+
+  // epss
+  $('epss').innerHTML=D.top_epss.map(r=>`<tr><td data-l="CVE" class="mono">${esc(r.cve_id)}</td><td data-l="Vendor / product">${esc(r.vendor)} ${esc(r.product)}</td><td data-l="EPSS" class="num"><span class="meter"><span style="width:${(r.epss*100).toFixed(1)}%"></span></span>${(r.epss*100).toFixed(1)}%</td><td data-l="Added" class="num">${esc(short(r.date_added))}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">EPSS scores arrive with the first successful run.</td></tr>';
+  if(D.epss_movers.length){
+    $('moversBox').innerHTML=`<h3 style="font-size:16px;margin:18px 0 6px">Biggest 7-day EPSS moves</h3><div class="rows">${D.epss_movers.map(r=>`<span class="mono">${esc(r.cve_id)}</span><span class="note" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.vendor)} ${esc(r.product)}</span><span class="n" style="color:${r.change>0?'var(--rose)':'var(--dim)'}">${r.change>0?'+':''}${(r.change*100).toFixed(1)} pts</span>`).join('')}</div>`;
+  }
+
+  // health
+  const runs=D.runs||[],lr=runs[runs.length-1];
+  const ok=r=>Object.values(r.sources||{}).every(x=>!String(x.status).startsWith('failed'));
+  $('runsNote').textContent=runs.length?`Last ${runs.length} runs (green = all sources loaded, amber = one source failed and was retried next run)`:'Recent runs';
+  $('dots').innerHTML=runs.map(r=>`<i class="${ok(r)?'':'part'}" title="${esc(new Date(r.run_at).toLocaleString())}"></i>`).join('');
+  const src=lr?lr.sources:{},label={kev:'CISA KEV',nvd:'NVD',epss:'EPSS'};
+  const t=D.dbt;
+  const cards=[[t?`${t.tests_passed}/${t.tests_total}`:'n/a','dbt tests passed'+(t&&t.tests_warned?`, ${t.tests_warned} warning`:'')],[t?t.models_built:'n/a','dbt models built'],...Object.entries(label).map(([k,l])=>{const x=src[k]||{};const st=String(x.status||'n/a');return [st.startsWith('failed')?'Failed':fmt(x.rows||0),`${l}: ${st.startsWith('failed')?'will retry next run':st==='unchanged'||st==='no changes'?'no new records':'records loaded'}`]}),[lr?lr.seconds+'s':'n/a','Last run duration']];
+  $('health').innerHTML=cards.map(c=>`<div class="hc"><div class="v">${esc(c[0])}</div><div class="l">${esc(c[1])}</div></div>`).join('');
+}
+
+fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(render).catch(e=>{
+  $('liveText').textContent='Waiting for the first pipeline run to publish data.';$('live').classList.add('stale');
+  $('feed').innerHTML='<div class="empty">No data yet. Run the workflow once from the Actions tab.</div>';
+});
+}
+</script>
+</body>
+</html>
