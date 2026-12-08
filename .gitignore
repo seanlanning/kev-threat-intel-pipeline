@@ -1,0 +1,8 @@
+warehouse.duckdb*
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
+logs/
+__pycache__/
+site/data.json
