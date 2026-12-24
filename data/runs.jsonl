@@ -32,3 +32,4 @@
 {"run_at": "2026-12-23T06:20:55.597526+00:00", "sources": {"kev": {"rows": 0, "status": "unchanged", "version": "2026.12.22"}, "nvd": {"rows": 2, "status": "loaded"}, "epss": {"rows": 1863, "status": "loaded", "score_date": "2026-12-22"}}, "seconds": 16.2}
 {"run_at": "2026-12-23T14:11:16.809493+00:00", "sources": {"kev": {"rows": 0, "status": "unchanged", "version": "2026.12.22"}, "nvd": {"rows": 0, "status": "no changes"}, "epss": {"rows": 0, "status": "unchanged"}}, "seconds": 6.4}
 {"run_at": "2026-12-23T23:20:35.618978+00:00", "sources": {"kev": {"rows": 1867, "status": "loaded", "version": "2026.12.23"}, "nvd": {"rows": 7, "status": "loaded"}, "epss": {"rows": 0, "status": "unchanged"}}, "seconds": 6.5}
+{"run_at": "2026-12-24T06:30:22.353786+00:00", "sources": {"kev": {"rows": 0, "status": "unchanged", "version": "2026.12.23"}, "nvd": {"rows": 5, "status": "loaded"}, "epss": {"rows": 1867, "status": "loaded", "score_date": "2026-12-23"}}, "seconds": 19.5}
