@@ -49,3 +49,4 @@
 {"run_at": "2026-12-30T06:56:07.195544+00:00", "sources": {"kev": {"rows": 0, "status": "unchanged", "version": "2026.12.29"}, "nvd": {"rows": 17, "status": "loaded"}, "epss": {"rows": 1873, "status": "loaded", "score_date": "2026-12-29"}}, "seconds": 16.9}
 {"run_at": "2026-12-30T19:47:15.672941+00:00", "sources": {"kev": {"rows": 1882, "status": "loaded", "version": "2026.12.30"}, "nvd": {"rows": 9, "status": "loaded"}, "epss": {"rows": 0, "status": "unchanged"}}, "seconds": 6.7}
 {"run_at": "2026-12-31T06:58:28.475810+00:00", "sources": {"kev": {"rows": 0, "status": "unchanged", "version": "2026.12.30"}, "nvd": {"rows": 10, "status": "loaded"}, "epss": {"rows": 1881, "status": "loaded", "score_date": "2026-12-30"}}, "seconds": 18.7}
+{"run_at": "2026-12-31T20:02:28.479284+00:00", "sources": {"kev": {"rows": 1883, "status": "loaded", "version": "2026.12.31"}, "nvd": {"rows": 1, "status": "loaded"}, "epss": {"rows": 0, "status": "unchanged"}}, "seconds": 6.7}
